@@ -31,6 +31,12 @@ public class Config : Configurable<Config>
         Off
     }
 
+    public enum KnockbackLinkTag
+    {
+        On,
+        Off
+    }
+
     [DisplayName("AP Connection Options")]
     [Description("AP Connection Options")]
     public ArchipelagoOptions ArchipelagoOptions { get; set; } = new ArchipelagoOptions();
@@ -61,6 +67,11 @@ public class ArchipelagoOptions
     [Description("Set how death link will work in the Archipelago session")]
     [DefaultValue(Config.DeathLinkTag.Off)]
     public Config.DeathLinkTag DeathLink { get; set; } = Config.DeathLinkTag.Off;
+
+    [DisplayName("Knockback Link")]
+    [Description("Set how knockback will work in the Archipelago session")]
+    [DefaultValue(Config.DeathLinkTag.Off)]
+    public Config.KnockbackLinkTag KnockbackLink { get; set; } = Config.KnockbackLinkTag.Off;
 }
 
 /// <summary>

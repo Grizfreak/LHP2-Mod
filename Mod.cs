@@ -106,15 +106,19 @@ public class Mod : ModBase // <= Do not Remove.
             SetUpAP(Configuration.ArchipelagoOptions.Server, Configuration.ArchipelagoOptions.Port, Configuration.ArchipelagoOptions.Slot, Configuration.ArchipelagoOptions.Password);
         }
 
-        if (Configuration.ArchipelagoOptions.DeathLink != configuration.ArchipelagoOptions.DeathLink)
+        if (Configuration.ArchipelagoOptions.DeathLink != configuration.ArchipelagoOptions.DeathLink || Configuration.ArchipelagoOptions.KnockbackLink != configuration.ArchipelagoOptions.KnockbackLink)
         {
             Configuration = configuration;
-            Logger!.WriteLineAsync($"[LHP2.archipelago.mod] Config Updated: Death Link set to {Configuration.ArchipelagoOptions.DeathLink}");
-            string[] tags = Configuration?.ArchipelagoOptions.DeathLink == Config.DeathLinkTag.On
-                ? ["DeathLink"]
-                : [];
+            Logger!.WriteLineAsync($"[LHP2.archipelago.mod] Config Updated: Death Link set to {Configuration.ArchipelagoOptions.DeathLink}, KnockbackLink set to {Configuration.ArchipelagoOptions.KnockbackLink}");
+            string deathLink = Configuration.ArchipelagoOptions.DeathLink == Config.DeathLinkTag.On ? "DeathLink" : string.Empty;
+            string knockbackLink = Configuration.ArchipelagoOptions.KnockbackLink == Config.KnockbackLinkTag.On ? "KnockbackLink" : string.Empty;
+
+            string[] tags = new[] { deathLink, knockbackLink }
+                .Where(tag => !string.IsNullOrEmpty(tag))
+                .ToArray();
             LHP2_Archipelago?.UpdateTags(tags);
         }
+
     }
 
     public static void SetUpAP(string server, int port, string slot, string password)

@@ -5,6 +5,11 @@ namespace LHP2_Archi_Mod;
 public enum EffectType : ushort
 {
     // Values to give the first state address which seems to be type (+ 0x54C)
+    PurpleKnockback = 0x26,
+    FocusKnockback = 0x100,
+    LumosKnockback = 0x108,
+    DiffindoKnockback = 0x10D,
+    AguaKnockback = 0x248,
     Stupefy = 0x69,
     Immobulus = 0xA5,
     SlugulusEructo = 0xA7,
@@ -73,6 +78,8 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
 
     private static readonly EffectType[] Traps = [EffectType.Stupefy, EffectType.Incarcerous, EffectType.Immobulus, EffectType.SlugulusEructo];
 
+    private static readonly EffectType[] Knockback = [EffectType.AguaKnockback, EffectType.DiffindoKnockback, EffectType.FocusKnockback, EffectType.LumosKnockback, EffectType.PurpleKnockback];
+
     private void ProcessInboundEffectQueue()
     {
         while (true)
@@ -110,6 +117,13 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
                 *PlayerEffectTimer = 5;
                 WriteToPlayerAnimationState((ushort)EffectType.GivePlayerEffect);
             }
+            if (Knockback.Contains(nextEffect.PlayerEffect))
+            {
+                *PlayerStateEffect = (ushort)nextEffect.PlayerEffect;
+                *PlayerEffectTimer = 1;
+                WriteToPlayerAnimationState((ushort)EffectType.GivePlayerEffect);
+                HintSystem.AddInterruptedMessageToFront(nextEffect.Reason, 0);
+            }
         }
     }
 
@@ -142,6 +156,13 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
     {
         QueueInboundEffect(reason, EffectType.KillPlayer);
         Game.PrintToLog($"Death Link queued: {reason}.");
+    }
+
+    public void ReceiveKnockbackLink(string reason)
+    {
+        EffectType random = Knockback[Random.Shared.Next(Knockback.Length)];
+        QueueInboundEffect(reason, random);
+        Game.PrintToLog($"Knockback Link queued: {reason}");
     }
 
     public void ReceiveTrap(int itemID)
@@ -417,6 +438,14 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
         QueueOutboundDeathLink();
     }
 
+    private readonly Queue<int> _outboundKnockbackLinkQueue = new();
+    private readonly object _outboundKnockbackLinkQueueLock = new();
+
+    public void SendPlayerKnockback()
+    {
+        QueueOutboundKnockbackLink();
+    }
+
     // This variable is used to count the number of deaths that the player has sent. Additionally, it is a unique identifier for queued deathlinks
     private static int _nextOutboundDeathLinkId;
     // bool variable to keep track of whether the outbound deathlink background thread is running
@@ -446,6 +475,29 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
         StartBackgroundProcessor(ProcessOutboundDeathLinkQueue, "OutboundDeathLinkProcessor");
     }
 
+    private static int _nextOutboundKnockbackLinkId;
+    private bool _isProcessingOutboundKnockbackLinks;
+
+    private void QueueOutboundKnockbackLink()
+    {
+        int id;
+        lock (_outboundKnockbackLinkQueueLock)
+        {
+            id = ++_nextOutboundKnockbackLinkId;
+            _outboundKnockbackLinkQueue.Enqueue(id);
+            if (_isProcessingOutboundKnockbackLinks)
+            {
+                HintSystem.AddInterruptedMessageToFront($"Sending Knockback", 0);
+                return;
+            }
+
+            _isProcessingOutboundDeathLinks = true;
+        }
+        HintSystem.AddInterruptedMessageToFront($"Sending Knockback", 0);
+        StartBackgroundProcessor(ProcessOutboundKnockbackLinkQueue, "OutboundKnockbackLinkProcessor");
+
+    }
+
     // This helper function sets the death count in between sessions
     public static void InitiateDeathLinkCount(int count)
     {
@@ -473,6 +525,35 @@ public unsafe class Player(byte* BaseAddress, int amnesty)
                 lock (_outboundDeathLinkQueueLock)
                 {
                     _outboundDeathLinkQueue.Enqueue(nextDeath.Value);
+                }
+
+                Thread.Sleep(1000);
+                continue;
+            }
+        }
+    }
+
+    private void ProcessOutboundKnockbackLinkQueue()
+    {
+        while (true)
+        {
+            int? nextKnockback;
+            lock (_outboundKnockbackLinkQueueLock)
+            {
+                if (_outboundKnockbackLinkQueue.Count == 0)
+                {
+                    _isProcessingOutboundKnockbackLinks = false;
+                    return;
+                }
+
+                nextKnockback = _outboundKnockbackLinkQueue.Dequeue();
+            }
+
+            if (!Mod.LHP2_Archipelago!.SendKnockBack())
+            {
+                lock (_outboundKnockbackLinkQueueLock)
+                {
+                    _outboundKnockbackLinkQueue.Enqueue(nextKnockback.Value);
                 }
 
                 Thread.Sleep(1000);

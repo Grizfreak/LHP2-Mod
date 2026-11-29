@@ -410,6 +410,7 @@ public class Game
     private static IReverseWrapper<ShopItemSelected> _reverseWrapOnShopItemSelected = default!;
     private static IReverseWrapper<CharacterShopItemSelected> _reverseWrapOnCharacterShopItemSelected = default!;
     private static IReverseWrapper<SendPlayerDeath> _reverseWrapOnSendPlayerDeath = default!;
+    private static IReverseWrapper<SendPlayerKnockback> _reverseWrapOnSendPlayerKnockback = default!;
     private static IReverseWrapper<StudCollected> _reverseWrapOnStudCollected = default!;
 
     // Modifying the associated assembly of our game to call our functions
@@ -868,7 +869,9 @@ public class Game
             "push edx",
             "push ebp",
             "push edi",
+            "pushfd",
             $"{hooks.Utilities.GetAbsoluteCallMnemonics(OnCharacterShopItemSelected, out _reverseWrapOnCharacterShopItemSelected)}",
+            "popfd",
             "pop edi",
             "pop ebp",
             "pop edx",
@@ -888,6 +891,28 @@ public class Game
             "popfd",
         };
         _asmHooks.Add(hooks.CreateAsmHook(sendDeath, (int)(Mod.BaseAddress + 0x3F8E6D), AsmHookBehaviour.ExecuteAfter).Activate());
+
+        string[] sendKnockback =
+        {
+            "use32",
+            "push ebx",
+            "mov ebx, esi",
+            "push eax",
+            "push ecx",
+            "push edx",
+            "push ebp",
+            "push edi",
+            "pushfd",
+            $"{hooks.Utilities.GetAbsoluteCallMnemonics(OnSendPlayerKnockback, out _reverseWrapOnSendPlayerKnockback)}",
+            "popfd",
+            "pop edi",
+            "pop ebp",
+            "pop edx",
+            "pop ecx",
+            "pop eax",
+            "pop ebx",
+        };
+        _asmHooks.Add(hooks.CreateAsmHook(sendKnockback, (int)(Mod.BaseAddress + 0x3E29F), AsmHookBehaviour.ExecuteAfter).Activate());
 
         string[] studCollected =
         {
@@ -1957,6 +1982,40 @@ public class Game
         catch (Exception e)
         {
             Mod.Logger!.WriteLine($"Game Crashed in OnSendPlayerDeath. {e}");
+        }
+    }
+
+    [Function([FunctionAttribute.Register.ebx],
+    FunctionAttribute.Register.ebx, FunctionAttribute.StackCleanup.Callee)]
+    public delegate void SendPlayerKnockback(uint ebx);
+    private static void OnSendPlayerKnockback(uint ebx) => HandleSendPlayerKnockback(ebx);
+
+    // player: the character whose death is processed (EBX on 32-bit, R14 on 64-bit)
+    internal unsafe static void HandleSendPlayerKnockback(nuint ebx)
+    {
+        try
+        {
+            if (Mod.Configuration?.ArchipelagoOptions.KnockbackLink == Config.KnockbackLinkTag.On)
+            {
+                if (Mod.GameInstance!.Player1 == null)
+                {
+                    return;
+                }
+                nuint* playerBaseAddress = (nuint*)Addr.Player1Ptr;
+                if (playerBaseAddress == null)
+                {
+                    return;
+                }
+                if (ebx == *playerBaseAddress)
+                {
+                    PrintToLog($"Send Knockback function. EBX: 0x{ebx:X}. PlayerAddress: 0x{*playerBaseAddress:X}");
+                    Mod.GameInstance!.Player1!.SendPlayerKnockback();
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Mod.Logger!.WriteLine($"Game Crashed in OnSendingKnockback. {e}");
         }
     }
 

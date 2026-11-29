@@ -22,6 +22,7 @@ public class ArchipelagoHandler
     private LoginSuccessful? _loginSuccessful;
     public SlotData? SlotDataInstance;
     public static DateTime LastDeathLinkPacketTime = DateTime.UtcNow;
+    public static DateTime LastKnockbackLinkPacketTime = DateTime.UtcNow;
     private string Server { get; set; }
     private int Port { get; set; }
     private string Slot { get; set; }
@@ -105,9 +106,12 @@ public class ArchipelagoHandler
             Seed = Session.ConnectAsync()?.Result?.SeedName;
             Game.PrintToLog(Seed + Slot);
 
-            string[] tags = Mod.Configuration?.ArchipelagoOptions.DeathLink == Config.DeathLinkTag.On
-                ? ["DeathLink"]
-                : Array.Empty<string>();
+            string deathLink = Mod.Configuration?.ArchipelagoOptions.DeathLink == Config.DeathLinkTag.On ? "DeathLink" : string.Empty;
+            string knockbackLink = Mod.Configuration?.ArchipelagoOptions.KnockbackLink == Config.KnockbackLinkTag.On ? "KnockbackLink" : string.Empty;
+
+            string[] tags = new[] { deathLink, knockbackLink }
+                .Where(tag => !string.IsNullOrEmpty(tag))
+                .ToArray();
 
             result = Session.LoginAsync(
                 game: GAME_NAME,
@@ -552,7 +556,9 @@ public class ArchipelagoHandler
     }
 
     private double LastReceivedDeath = 0;
-    private string LastReceivedSource = string.Empty;
+    private string LastReceivedDeathSource = string.Empty;
+    private double LastReceivedKnockback = 0;
+    private string LastReceivedKnockSource = string.Empty;
     public bool SendDeath()
     {
         if (!IsConnected || _session == null)
@@ -573,7 +579,7 @@ public class ArchipelagoHandler
         {
             { "time", now.ToUnixTimeStamp() },
             { "source", Slot },
-            { "cause", "Harry didn't cast Expelliarmus fast enough" }
+            { "cause", $"{Mod.GameInstance!.PlayerName} didn't cast Expelliarmus fast enough" }
         };
 
         if (packet.Data.TryGetValue("source", out var sourceObj))
@@ -585,6 +591,54 @@ public class ArchipelagoHandler
                 var time = timeObj?.ToString() ?? "Unknown";
                 Game.PrintToLog(
                     $"Sending DeathLink Packet: {source}:: with time: {time}");
+            }
+
+        }
+        _session.Socket.SendPacket(packet);
+        LastDeathLinkPacketTime = now;
+        return true;
+    }
+
+    public bool SendKnockBack()
+    {
+        if (!IsConnected || _session == null)
+        {
+            Game.PrintToLog("Not connected to Archipelago server. Cannot send KnockbackLink packet.");
+            return false;
+        }
+
+
+        BouncePacket packet = new();
+        // The packet time is a UTC Unix timestamp: local time would be off by the time zone
+        var now = DateTime.UtcNow;
+
+        if (now - LastKnockbackLinkPacketTime < TimeSpan.FromSeconds(1))
+            return true; // Prevent sending too many packets in a short time
+
+        packet.Tags = ["KnockbackLink"];
+        packet.Data = new Dictionary<string, JToken>
+        {
+            { "time", now.ToUnixTimeStamp() },
+            { "source", Slot },
+            { "cause", $"{Mod.GameInstance!.PlayerName} was hit by a curse." },
+            { "value", new JObject
+                {
+                    ["x"] = 0.0,
+                    ["y"] = 1.0,
+                    ["z"] = 0.0
+                }
+            },
+        };
+
+        if (packet.Data.TryGetValue("source", out var sourceObj))
+        {
+            var source = sourceObj?.ToString() ?? "Unknown";
+
+            if (packet.Data.TryGetValue("time", out var timeObj))
+            {
+                var time = timeObj?.ToString() ?? "Unknown";
+                Game.PrintToLog(
+                                $"Sending DeathLink Packet: {source}:: with time: {time}");
             }
 
         }
@@ -607,13 +661,21 @@ public class ArchipelagoHandler
     {
         // Game.PrintToLog($"Bounce Packet Received. Configuration Death Link: {Mod.Configuration?.ArchipelagoOptions.DeathLink}. Packet Tags: {string.Join(", ", packet.Tags)}");
         if (Mod.Configuration?.ArchipelagoOptions.DeathLink == Config.DeathLinkTag.On)
-            ProcessBouncePacket(packet, "DeathLink", ref LastReceivedDeath, ref LastReceivedSource, (source, data) =>
+            ProcessBouncePacket(packet, "DeathLink", ref LastReceivedDeath, ref LastReceivedDeathSource, (source, data) =>
             {
                 var cause = data.TryGetValue("cause", out var causeObj)
                     ? causeObj?.ToString() ?? $"Death Received from {source}"
                     : $"Death Received from {source}";
 
                 Mod.GameInstance!.Player1?.ReceiveDeathLink(cause);
+            });
+        if (Mod.Configuration?.ArchipelagoOptions.KnockbackLink == Config.KnockbackLinkTag.On)
+            ProcessBouncePacket(packet, "KnockbackLink", ref LastReceivedKnockback, ref LastReceivedKnockSource, (source, data) =>
+            {
+                var cause = data.TryGetValue("cause", out var causeObj)
+                ? causeObj?.ToString() ?? $"Knockback Received from {source}"
+                : $"Knockback Received from {source}";
+                Mod.GameInstance!.Player1?.ReceiveKnockbackLink(cause);
             });
     }
 

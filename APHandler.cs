@@ -638,7 +638,7 @@ public class ArchipelagoHandler
             {
                 var time = timeObj?.ToString() ?? "Unknown";
                 Game.PrintToLog(
-                                $"Sending DeathLink Packet: {source}:: with time: {time}");
+                                $"Sending KnockbackLink Packet: {source}:: with time: {time}");
             }
 
         }

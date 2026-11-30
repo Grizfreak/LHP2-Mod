@@ -950,7 +950,7 @@ public class Game
         {
             id += levelOffset;
             CheckAndReportLocation(id);
-            if (id == 12)
+            if (id == 462)
             {
                 CheckAndReportLocation(1026); // Apparition is unlocked at the end of 7 Harrys
             }
